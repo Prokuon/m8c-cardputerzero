@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=M8C
+Exec=bin/run-m8c
+Terminal=false
+Icon=share/images/m8c-cardputerzero.png
+Type=Application
+

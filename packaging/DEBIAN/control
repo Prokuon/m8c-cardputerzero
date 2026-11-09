@@ -1,0 +1,11 @@
+Package: m8c-cardputerzero
+Version: 0.1.0
+Architecture: arm64
+Maintainer: TODO Your Name <todo@example.invalid>
+Section: APPLaunch
+Priority: optional
+Homepage: TODO
+Description: Dirtywave M8 Headless client for CardputerZero
+ Displays the M8 tracker on an external 320x240 ILI9341 panel and
+ provides a built-in status console.
+

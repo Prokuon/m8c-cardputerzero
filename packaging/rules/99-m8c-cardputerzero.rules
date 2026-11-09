@@ -1,0 +1,10 @@
+# Teensy-based M8 Headless serial device.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="16c0", ATTRS{idProduct}=="048a", SYMLINK+="m8headless", MODE="0660", GROUP="dialout"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="16c0", ATTRS{idProduct}=="048b", SYMLINK+="m8headless", MODE="0660", GROUP="dialout"
+
+# Local display, GPIO and input access for the application user.
+SUBSYSTEM=="spidev", TAG+="uaccess"
+SUBSYSTEM=="gpio", TAG+="uaccess"
+SUBSYSTEM=="input", TAG+="uaccess"
+SUBSYSTEM=="graphics", TAG+="uaccess"
+
