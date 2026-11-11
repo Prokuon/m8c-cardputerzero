@@ -125,7 +125,57 @@ static void restore_ext_usb_mode(bool changed, int previous_value) {
 typedef struct audio_route {
   pid_t recorder;
   pid_t player;
+  bool pipewire;
 } audio_route;
+
+static bool find_pulse_node(
+    const char *kind,
+    bool source,
+    char *name,
+    size_t name_size) {
+  char command[64];
+  const int command_length = snprintf(
+      command, sizeof(command), "pactl list short %s", kind);
+  if (command_length <= 0 ||
+      (size_t)command_length >= sizeof(command)) {
+    return false;
+  }
+  FILE *list = popen(command, "r");
+  if (list == NULL) {
+    return false;
+  }
+  char line[512];
+  while (fgets(line, sizeof(line), list) != NULL) {
+    char *node = strchr(line, '\t');
+    if (node == NULL) {
+      continue;
+    }
+    ++node;
+    char *end = strchr(node, '\t');
+    if (end != NULL) {
+      *end = '\0';
+    }
+    node[strcspn(node, "\r\n")] = '\0';
+    const bool matches =
+        source
+            ? strstr(node, "usb-") != NULL &&
+                  strstr(node, "M8") != NULL &&
+                  strstr(node, "analog-stereo") != NULL &&
+                  strstr(node, ".monitor") == NULL
+            : strstr(node, "alsa_output.platform-sound") != NULL;
+    if (!matches) {
+      continue;
+    }
+    if (strlen(node) >= name_size) {
+      continue;
+    }
+    strcpy(name, node);
+    (void)pclose(list);
+    return true;
+  }
+  (void)pclose(list);
+  return false;
+}
 
 static void stop_audio(audio_route *audio) {
   if (audio->recorder > 0) {
@@ -142,9 +192,28 @@ static void stop_audio(audio_route *audio) {
   }
   audio->recorder = -1;
   audio->player = -1;
+  audio->pipewire = false;
 }
 
 static bool start_audio(audio_route *audio, const char *program) {
+  char source[256] = {0};
+  char sink[256] = {0};
+  bool pipewire = false;
+  if (access("/usr/bin/pactl", X_OK) == 0 &&
+      access("/usr/bin/parecord", X_OK) == 0 &&
+      access("/usr/bin/paplay", X_OK) == 0) {
+    for (unsigned attempt = 0; attempt < 20; ++attempt) {
+      if (find_pulse_node(
+              "sources", true, source, sizeof(source)) &&
+          find_pulse_node(
+              "sinks", false, sink, sizeof(sink))) {
+        pipewire = true;
+        break;
+      }
+      usleep(100000);
+    }
+  }
+
   int pipe_fds[2];
   if (pipe(pipe_fds) < 0) {
     return false;
@@ -157,16 +226,27 @@ static bool start_audio(audio_route *audio, const char *program) {
       _exit(127);
     }
     close(pipe_fds[1]);
-    execlp(
-        "arecord", "arecord",
-        "-q",
-        "-D", "hw:CARD=M8,DEV=0",
-        "-f", "S16_LE",
-        "-r", "44100",
-        "-c", "2",
-        "-t", "raw",
-        "-",
-        (char *)NULL);
+    if (pipewire) {
+      execlp(
+          "parecord", "parecord",
+          "--raw",
+          "--device", source,
+          "--format=s16le",
+          "--rate=44100",
+          "--channels=2",
+          (char *)NULL);
+    } else {
+      execlp(
+          "arecord", "arecord",
+          "-q",
+          "-D", "hw:CARD=M8,DEV=0",
+          "-f", "S16_LE",
+          "-r", "44100",
+          "-c", "2",
+          "-t", "raw",
+          "-",
+          (char *)NULL);
+    }
     _exit(127);
   }
   if (recorder < 0) {
@@ -182,16 +262,27 @@ static bool start_audio(audio_route *audio, const char *program) {
       _exit(127);
     }
     close(pipe_fds[0]);
-    execlp(
-        "aplay", "aplay",
-        "-q",
-        "-D", "plughw:CARD=ES8389Audio,DEV=0",
-        "-f", "S16_LE",
-        "-r", "44100",
-        "-c", "2",
-        "-t", "raw",
-        "-",
-        (char *)NULL);
+    if (pipewire) {
+      execlp(
+          "paplay", "paplay",
+          "--raw",
+          "--device", sink,
+          "--format=s16le",
+          "--rate=44100",
+          "--channels=2",
+          (char *)NULL);
+    } else {
+      execlp(
+          "aplay", "aplay",
+          "-q",
+          "-D", "plughw:CARD=ES8389Audio,DEV=0",
+          "-f", "S16_LE",
+          "-r", "44100",
+          "-c", "2",
+          "-t", "raw",
+          "-",
+          (char *)NULL);
+    }
     _exit(127);
   }
   close(pipe_fds[0]);
@@ -204,8 +295,35 @@ static bool start_audio(audio_route *audio, const char *program) {
 
   audio->recorder = recorder;
   audio->player = player;
-  fprintf(stderr, "%s: audio route started (arecord -> aplay)\n", program);
+  audio->pipewire = pipewire;
+  fprintf(
+      stderr,
+      "%s: audio route started (%s)\n",
+      program,
+      pipewire ? "PipeWire M8 -> ES8389"
+               : "ALSA M8 -> ES8389 fallback");
   return true;
+}
+
+static bool audio_process_alive(pid_t *pid) {
+  if (pid == NULL || *pid <= 0) {
+    return false;
+  }
+  int status = 0;
+  const pid_t result = waitpid(*pid, &status, WNOHANG);
+  if (result == 0) {
+    return true;
+  }
+  if (result == *pid) {
+    *pid = -1;
+  }
+  return false;
+}
+
+static bool audio_route_healthy(audio_route *audio) {
+  const bool recorder_alive = audio_process_alive(&audio->recorder);
+  const bool player_alive = audio_process_alive(&audio->player);
+  return recorder_alive && player_alive;
 }
 
 int main(int argc, char **argv) {
@@ -327,7 +445,8 @@ int main(int argc, char **argv) {
       .recorder = -1,
       .player = -1,
   };
-  if (enable_audio && !start_audio(&audio, program)) {
+  bool audio_routing_enabled = enable_audio;
+  if (audio_routing_enabled && !start_audio(&audio, program)) {
     fprintf(stderr, "%s: warning: M8 audio route unavailable\n", program);
     stop_audio(&audio);
   }
@@ -418,6 +537,7 @@ int main(int argc, char **argv) {
 
   double last_present = 0.0;
   double last_hud = -1.0;
+  double next_audio_check = started + 2.0;
   double next_full_refresh = started + 0.8;
   double escape_pressed_at = -1.0;
   double fps_started = started;
@@ -570,10 +690,11 @@ int main(int argc, char **argv) {
         settings_dirty = true;
       } else if (settings_page == M8C_CP0_SETTINGS_AUDIO &&
                  code == M8C_CP0_LINUX_KEY_SPACE) {
-        if (audio.recorder > 0 || audio.player > 0) {
+        if (audio_routing_enabled) {
           stop_audio(&audio);
+          audio_routing_enabled = false;
         } else {
-          (void)start_audio(&audio, program);
+          audio_routing_enabled = start_audio(&audio, program);
         }
         settings_dirty = true;
       } else if (settings_page == M8C_CP0_SETTINGS_LINK &&
@@ -625,6 +746,14 @@ int main(int argc, char **argv) {
     } else {
       escape_pressed_at = -1.0;
     }
+    if (audio_routing_enabled && now >= next_audio_check) {
+      if (!audio_route_healthy(&audio)) {
+        fprintf(stderr, "%s: audio route stopped, restarting\n", program);
+        stop_audio(&audio);
+        audio_routing_enabled = start_audio(&audio, program);
+      }
+      next_audio_check = now + 2.0;
+    }
     if (now - fps_started >= 1.0) {
       display_fps = fps_frames;
       fps_frames = 0;
@@ -653,7 +782,8 @@ int main(int argc, char **argv) {
           &ext_power_brightness);
       m8c_cp0_hud_status status = {
           .connected = true,
-          .audio_ok = audio.recorder > 0 && audio.player > 0,
+          .audio_ok = audio_routing_enabled &&
+                      audio.recorder > 0 && audio.player > 0,
           .ext_power = ext_power_brightness > 0,
           .hardware_type = renderer.hardware_type,
           .firmware_major = renderer.firmware_major,
