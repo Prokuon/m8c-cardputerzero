@@ -23,6 +23,8 @@
 
 #define LIVE_SERIAL_BUFFER 4096u
 #define LIVE_KEYMAP_ACTION_COUNT 8u
+#define EXT_USB_MODE_PATH \
+  "/sys/class/leds/ext_usb_gpio_fun/brightness"
 
 static const uint8_t kKeymapActions[LIVE_KEYMAP_ACTION_COUNT] = {
     M8C_CP0_KEY_UP,
@@ -69,6 +71,7 @@ static void usage(const char *program) {
       "  --serial PATH       M8 CDC path; auto-detect by default\n"
       "  --seconds N         run duration; 0 means until SIGINT/SIGTERM\n"
       "  --no-hat-power      do not enable EXT 5VOUT\n"
+      "  --no-ext-usb        do not switch HAT pins to USB4\n"
       "  --no-audio          do not route M8 USB Audio to ES8389\n"
       "  --dump-frame PATH   save the final 320x240 RGB565 frame\n",
       program);
@@ -110,6 +113,13 @@ static void keymap_path(char *path, size_t size) {
            "%s/.config/m8c-cardputerzero", home);
   (void)mkdir(directory, 0755);
   snprintf(path, size, "%s/keymap.conf", directory);
+}
+
+static void restore_ext_usb_mode(bool changed, int previous_value) {
+  if (changed) {
+    (void)m8c_cp0_hat_power_set(
+        EXT_USB_MODE_PATH, previous_value != 0);
+  }
 }
 
 typedef struct audio_route {
@@ -203,6 +213,7 @@ int main(int argc, char **argv) {
   char serial_path[160] = {0};
   unsigned run_seconds = 0;
   bool enable_hat_power = true;
+  bool enable_ext_usb = true;
   bool enable_audio = true;
   char dump_frame_path[512] = {0};
 
@@ -214,6 +225,8 @@ int main(int argc, char **argv) {
       run_seconds = parse_unsigned(program, argv[++index]);
     } else if (strcmp(argv[index], "--no-hat-power") == 0) {
       enable_hat_power = false;
+    } else if (strcmp(argv[index], "--no-ext-usb") == 0) {
+      enable_ext_usb = false;
     } else if (strcmp(argv[index], "--no-audio") == 0) {
       enable_audio = false;
     } else if (strcmp(argv[index], "--dump-frame") == 0 &&
@@ -243,17 +256,57 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  if (serial_path[0] == '\0' &&
-      !m8c_cp0_find_m8_serial(serial_path, sizeof(serial_path))) {
+  bool ext_usb_mode_changed = false;
+  int previous_ext_usb_value = 0;
+  bool serial_found =
+      serial_path[0] != '\0' ||
+      m8c_cp0_find_m8_serial(serial_path, sizeof(serial_path));
+  if (!serial_found && enable_hat_power && enable_ext_usb &&
+      m8c_cp0_read_first_int(
+          EXT_USB_MODE_PATH, &previous_ext_usb_value)) {
+    if (previous_ext_usb_value == 0 &&
+        m8c_cp0_hat_power_set(EXT_USB_MODE_PATH, true)) {
+      ext_usb_mode_changed = true;
+      fprintf(stderr, "%s: switched HAT pins to USB4, waiting for M8\n",
+              program);
+      for (unsigned attempt = 0; attempt < 100; ++attempt) {
+        usleep(100000);
+        if (m8c_cp0_find_m8_serial(
+                serial_path, sizeof(serial_path))) {
+          usleep(500000);
+          serial_found =
+              access(serial_path, R_OK | W_OK) == 0 &&
+              m8c_cp0_find_m8_serial(
+                  serial_path, sizeof(serial_path));
+          if (serial_found) {
+            break;
+          }
+        }
+      }
+    }
+  }
+  if (!serial_found) {
     fprintf(stderr, "%s: M8 Headless serial device not found\n", program);
+    restore_ext_usb_mode(
+        ext_usb_mode_changed, previous_ext_usb_value);
     m8c_cp0_linux_ili9341_stop(&display);
     return 1;
   }
 
   m8c_cp0_linux_serial serial;
   m8c_cp0_linux_serial_init(&serial);
-  if (!m8c_cp0_linux_serial_open(&serial, serial_path)) {
+  bool serial_opened = false;
+  for (unsigned attempt = 0; attempt < 20; ++attempt) {
+    if (m8c_cp0_linux_serial_open(&serial, serial_path)) {
+      serial_opened = true;
+      break;
+    }
+    usleep(100000);
+  }
+  if (!serial_opened) {
     fprintf(stderr, "%s: failed to open %s\n", program, serial_path);
+    restore_ext_usb_mode(
+        ext_usb_mode_changed, previous_ext_usb_value);
     m8c_cp0_linux_ili9341_stop(&display);
     return 1;
   }
@@ -264,6 +317,8 @@ int main(int argc, char **argv) {
   if (!m8c_cp0_evdev_input_open_default(&input)) {
     fprintf(stderr, "%s: CardputerZero keyboard not found\n", program);
     m8c_cp0_linux_serial_close(&serial);
+    restore_ext_usb_mode(
+        ext_usb_mode_changed, previous_ext_usb_value);
     m8c_cp0_linux_ili9341_stop(&display);
     return 1;
   }
@@ -284,6 +339,8 @@ int main(int argc, char **argv) {
     stop_audio(&audio);
     m8c_cp0_evdev_input_close(&input);
     m8c_cp0_linux_serial_close(&serial);
+    restore_ext_usb_mode(
+        ext_usb_mode_changed, previous_ext_usb_value);
     m8c_cp0_linux_ili9341_stop(&display);
     return 1;
   }
@@ -313,6 +370,8 @@ int main(int argc, char **argv) {
     stop_audio(&audio);
     m8c_cp0_evdev_input_close(&input);
     m8c_cp0_linux_serial_close(&serial);
+    restore_ext_usb_mode(
+        ext_usb_mode_changed, previous_ext_usb_value);
     m8c_cp0_linux_ili9341_stop(&display);
     return 1;
   }
@@ -681,6 +740,7 @@ int main(int argc, char **argv) {
   free(hud_pixels);
   m8c_cp0_evdev_input_close(&input);
   m8c_cp0_linux_serial_close(&serial);
+  restore_ext_usb_mode(ext_usb_mode_changed, previous_ext_usb_value);
   m8c_cp0_linux_ili9341_stop(&display);
   return 0;
 }

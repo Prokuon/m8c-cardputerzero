@@ -554,7 +554,7 @@ bool m8c_cp0_hud_render_settings(
       draw_text(pixels, width, height, 14, 34, 1, line, text);
       draw_text(
           pixels, width, height, 14, 50, 1,
-          "M8C 0.3.18  HUD 320x170", muted);
+          "M8C 0.3.19  HUD 320x170", muted);
       draw_text(
           pixels, width, height, 14, 66, 1,
           "CONFIG: ~/.config/m8c-cardputerzero", muted);

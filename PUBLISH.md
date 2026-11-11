@@ -7,9 +7,9 @@ Portal: <https://dev.cardputer.cc/#/upload>
 
 ## Package
 
-- Debian package path: `build/applauncher-package/m8c-cardputerzero_0.3.18-m5stack1_arm64.deb`
+- Debian package path: `build/applauncher-package/m8c-cardputerzero_0.3.19-m5stack1_arm64.deb`
 - Package: `m8c-cardputerzero`
-- Version: `0.3.18`
+- Version: `0.3.19`
 - Architecture: `arm64`
 - Maintainer: TODO
 - APPLaunch desktop path: `applications/m8c-cardputerzero.desktop`
