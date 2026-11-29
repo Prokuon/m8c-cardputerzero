@@ -13,6 +13,9 @@ Build and verify the package inputs:
 The packaging helper copies the AArch64 `m8c_cp0_live_probe` binary into the
 package as `/usr/share/APPLaunch/bin/m8c`.
 
+`bin/run-m8c` stops the optional `cardputer-display-mirror.service` before M8C
+takes ownership of the external ILI9341 and restarts it after M8C exits.
+
 APPLaunch entry points:
 
 ```ini

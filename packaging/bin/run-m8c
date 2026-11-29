@@ -3,15 +3,31 @@ set -eu
 
 APP_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
-# m8c uses SDL for rendering and timing. The CardputerZero display backend
-# captures that output and sends it to the external ILI9341 panel.
-export SDL_VIDEODRIVER=offscreen
-export SDL_AUDIODRIVER=${SDL_AUDIODRIVER:-alsa}
-
 hat_power=/sys/class/leds/ext_5v_out/brightness
 if [ -r "$hat_power" ] && [ "$(cat "$hat_power")" != "1" ]; then
     printf '%s\n' \
         "m8c: EXT 5V is off; enable Settings > ExtPort if the display is dark" >&2
 fi
 
-exec "$APP_DIR/m8c" "$@"
+mirror_service=cardputer-display-mirror.service
+mirror_was_active=0
+if systemctl --user is-active --quiet "$mirror_service" 2>/dev/null; then
+    mirror_was_active=1
+    systemctl --user stop "$mirror_service" 2>/dev/null || true
+fi
+
+restore_mirror() {
+    if [ "$mirror_was_active" -eq 1 ]; then
+        systemctl --user start "$mirror_service" 2>/dev/null || true
+    fi
+}
+
+trap restore_mirror EXIT INT TERM HUP
+set +e
+"$APP_DIR/m8c" "$@"
+status=$?
+set -e
+restore_mirror
+mirror_was_active=0
+trap - EXIT INT TERM HUP
+exit "$status"

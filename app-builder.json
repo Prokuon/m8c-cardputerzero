@@ -1,7 +1,7 @@
 {
   "app_name": "M8C CardputerZero",
   "package_name": "m8c-cardputerzero",
-  "version": "0.3.20",
+  "version": "0.3.21",
   "description": "Dirtywave M8 Headless client with an external 320x240 display, built-in status HUD, audio, and five-page settings.",
   "store": {
     "summary": "M8 Headless tracker display and controller for CardputerZero",
