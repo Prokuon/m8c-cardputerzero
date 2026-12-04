@@ -126,6 +126,7 @@ typedef struct audio_route {
   pid_t recorder;
   pid_t player;
   bool pipewire;
+  bool native_pipewire;
 } audio_route;
 
 static bool find_pulse_node(
@@ -193,15 +194,22 @@ static void stop_audio(audio_route *audio) {
   audio->recorder = -1;
   audio->player = -1;
   audio->pipewire = false;
+  audio->native_pipewire = false;
 }
 
 static bool start_audio(audio_route *audio, const char *program) {
   char source[256] = {0};
   char sink[256] = {0};
   bool pipewire = false;
-  if (access("/usr/bin/pactl", X_OK) == 0 &&
+  const bool native_pipewire =
+      access("/usr/bin/pactl", X_OK) == 0 &&
+      access("/usr/bin/pw-record", X_OK) == 0 &&
+      access("/usr/bin/pw-play", X_OK) == 0;
+  const bool pulse_compat =
+      access("/usr/bin/pactl", X_OK) == 0 &&
       access("/usr/bin/parecord", X_OK) == 0 &&
-      access("/usr/bin/paplay", X_OK) == 0) {
+      access("/usr/bin/paplay", X_OK) == 0;
+  if (native_pipewire || pulse_compat) {
     for (unsigned attempt = 0; attempt < 20; ++attempt) {
       if (find_pulse_node(
               "sources", true, source, sizeof(source)) &&
@@ -226,7 +234,17 @@ static bool start_audio(audio_route *audio, const char *program) {
       _exit(127);
     }
     close(pipe_fds[1]);
-    if (pipewire) {
+    if (native_pipewire) {
+      execlp(
+          "pw-record", "pw-record",
+          "--target", source,
+          "--latency", "30ms",
+          "--rate", "44100",
+          "--channels", "2",
+          "--format", "s16",
+          "--raw", "-",
+          (char *)NULL);
+    } else if (pipewire) {
       execlp(
           "parecord", "parecord",
           "--raw",
@@ -262,7 +280,17 @@ static bool start_audio(audio_route *audio, const char *program) {
       _exit(127);
     }
     close(pipe_fds[0]);
-    if (pipewire) {
+    if (native_pipewire) {
+      execlp(
+          "pw-play", "pw-play",
+          "--target", sink,
+          "--latency", "30ms",
+          "--rate", "44100",
+          "--channels", "2",
+          "--format", "s16",
+          "--raw", "-",
+          (char *)NULL);
+    } else if (pipewire) {
       execlp(
           "paplay", "paplay",
           "--raw",
@@ -296,12 +324,15 @@ static bool start_audio(audio_route *audio, const char *program) {
   audio->recorder = recorder;
   audio->player = player;
   audio->pipewire = pipewire;
+  audio->native_pipewire = native_pipewire;
   fprintf(
       stderr,
       "%s: audio route started (%s)\n",
       program,
-      pipewire ? "PipeWire M8 -> ES8389"
-               : "ALSA M8 -> ES8389 fallback");
+      native_pipewire
+          ? "native PipeWire M8 -> ES8389, 30ms"
+          : pipewire ? "PulseAudio-compatible M8 -> ES8389"
+                     : "ALSA M8 -> ES8389 fallback");
   return true;
 }
 
