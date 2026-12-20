@@ -51,6 +51,7 @@ The local fork is based on the upstream m8c command protocol, SLIP parser,
 
 <https://github.com/Prokuon/term512>
 
-TERM512 is a passive 2.8-inch ILI9341 CapTFT adapter for CardputerADV. The
-display and AMS1117-3.3V regulator can be reused, but the existing 2x7 header
-harness must be rewired for CardputerZero's EXT pin map.
+TERM512 is the visual and mechanical predecessor of the 2.8-inch ILI9341
+display module. The CardputerZero-specific PCB, Pogo Pin interface, power
+design, and module integration are maintained separately by the
+[TermZero project](https://github.com/Prokuon/termzero).

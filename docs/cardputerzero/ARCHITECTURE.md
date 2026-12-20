@@ -1,13 +1,15 @@
-# M8C CardputerZero Architecture
+# M8CZ Architecture
 
 ## Status
 
-This document describes the CardputerZero port of m8c. It is deliberately
-split from the upstream m8c desktop implementation so the original SDL desktop
-build remains usable.
+This document describes the native CardputerZero implementation shipped in
+M8CZ 0.3.28. It is deliberately split from the upstream SDL3 m8c application
+so the CardputerZero build stays small and the upstream desktop build remains
+unchanged.
 
-The design is being prepared without a physical CardputerZero. Hardware
-validation is a required later gate and must not be replaced by assumptions.
+The external display, keyboard, pin-connected Teensy, serial stream, built-in
+HUD, audio route, APPLaunch package, and repeated cold-start behavior have
+been validated on a physical CardputerZero.
 
 ## Product Shape
 
@@ -16,17 +18,17 @@ The product is a dual-display M8 remote:
 - The external 320x240 ILI9341 display is the primary M8 screen.
 - The built-in 320x170 ST7789V display is an auxiliary status and performance
   console.
-- The CardputerZero keyboard controls the M8 through m8c.
+- The CardputerZero keyboard controls the M8 through M8CZ.
 - APPLaunch starts the application as a non-terminal external app.
 
 The built-in display does not show a second tracker screen. It shows only data
 that is known to be available from m8c, the M8 protocol, or the host system.
 
-The external display uses the official EXT 2.54-14P Cap connector.
-CardputerZero does not support Cap hot-plugging, so the adapter must only be
-connected or removed while the device is powered off. The top-connector 5V
-output is disabled by default and must be enabled through `Settings > ExtPort`
-when the selected display module requires it.
+Hardware assembly, PCB design, power, mechanical integration, and the external
+connector layout belong to the
+[TermZero project](https://github.com/Prokuon/termzero). M8CZ only depends on
+the runtime interfaces supplied by the TermZero base display and Teensy
+Expansion modules.
 
 ## Process Model
 
@@ -36,7 +38,12 @@ APPLaunch launches the package wrapper:
 /usr/share/APPLaunch/bin/run-m8c
 ```
 
-The wrapper starts one long-running m8c process. That process owns:
+Before starting the native executable, the wrapper records any process that
+currently owns `/dev/spidev0.1`. Systemd user services are stopped through
+systemd, and the Prokuon Screen daemon is stopped as a direct process. The
+wrapper restores that owner after M8CZ exits.
+
+The wrapper starts one long-running M8CZ process. That process owns:
 
 - The USB serial connection to the Teensy M8 Headless
 - The CardputerZero evdev keyboard
@@ -45,7 +52,7 @@ The wrapper starts one long-running m8c process. That process owns:
 - The optional M8 USB audio path
 
 APPLaunch pauses its own LVGL timers and input group while the external app
-runs. The m8c process therefore must draw both displays itself if the built-in
+runs. M8CZ therefore draws both displays itself when the built-in
 display is enabled.
 
 ## Data Flow
@@ -55,85 +62,87 @@ Teensy 4.1 / M8 Headless
         |
         | USB CDC
         v
-SLIP parser -> M8 command decoder
+SLIP decoder -> native command renderer
                      |
-                     +--> system info / connection state
+                     +--> system information and stream statistics
                      +--> rectangle / character / waveform commands
                      |
                      v
              320x240 RGB565 canvas
                      |
-                     +--> dirty rectangles
-                     +--> built-in 320x170 HUD state
-                     |
-                     v
-              display sink selection
-               /                    \
-       fbdev backend          ILI9341 spidev backend
+                     +--> dirty rectangles -> ILI9341 spidev
+                     +--> status snapshot -> 320x170 fbdev HUD
 
 CardputerZero keyboard
         |
         | evdev
         v
-input state -> M8 controller bitmask -> serial writer
+input state -> controller bitmask -> USB CDC writer
+
+M8 USB Audio
+        |
+        | PipeWire or ALSA capture
+        v
+ES8389 playback path
 ```
 
 ## Rendering Strategy
 
-The first implementation keeps m8c's SDL3 renderer in `offscreen` mode:
+M8CZ renders the M8 command stream directly in native C:
 
-1. Create a fixed 320x240 software-rendered target.
-2. Render the M8 texture and overlays.
-3. Read only dirty rectangles as RGB565.
-4. Pass those rectangles to the selected display sink.
+1. Decode SLIP packets and route system, rectangle, character, and waveform
+   commands to the stream renderer.
+2. Maintain a 320x240 RGB565 software canvas with foreground, background, and
+   glyph state decoded from the protocol.
+3. Merge dirty regions and present qualifying regions through the Linux
+   spidev ILI9341 backend.
+4. Render the built-in 320x170 status HUD into the Linux framebuffer in
+   parallel.
 
-This preserves m8c's settings and log overlays while avoiding a dependency on
-X11, Wayland, or KMSDRM.
-
-The display abstraction must support:
-
-```c
-display_init(config);
-display_present_rect(rect, pixels, stride);
-display_present_full(pixels, stride);
-display_shutdown();
-```
-
-The first backend is a mock backend for host tests. The real spidev backend is
-added only after the CardputerZero expansion connector is measured.
+The device build does not link SDL3, libserialport, X11, Wayland, or a desktop
+compositor. The host build keeps a mock display backend for deterministic
+tests and stream replay.
 
 ## Display Ownership
 
-The intended runtime ownership is:
+The runtime ownership is:
 
 | Display | Owner | Purpose |
 |---|---|---|
-| External ILI9341 | m8c process | Full 320x240 M8 screen |
-| Built-in ST7789V | m8c process while active | 320x170 status HUD |
+| External ILI9341 | M8CZ process | Full 320x240 M8 screen |
+| Built-in ST7789V | M8CZ process while active | 320x170 status HUD |
 | Built-in ST7789V | APPLaunch while idle | Launcher and applications |
 
-The built-in HUD is optional in the first hardware MVP. If APPLaunch and m8c
-are observed drawing the built-in framebuffer concurrently, the HUD must be
-disabled until ownership is made explicit.
+The wrapper releases a previous `/dev/spidev0.1` owner before M8CZ starts and
+restores that owner after a clean exit. The built-in HUD remains optional and
+degrades safely when the expected framebuffer is unavailable.
 
 ## Dependency Strategy
 
-Desktop builds continue to use the normal SDL3 window backend.
+The CardputerZero executable is a native AArch64 C program. It uses:
 
-CardputerZero builds use:
+- Linux termios and USB CDC for M8 serial discovery and stream transport
+- Linux spidev and gpio-cdev for the ILI9341 display
+- Linux fbdev and evdev for the built-in HUD and keyboard
+- PipeWire through `pactl`, `pw-record`, and `pw-play`, with PulseAudio and
+  ALSA fallbacks for M8 audio
+- Sysfs LED controls for EXT 5V and HAT USB4 mode switching
 
-- SDL3 configured with `offscreen` video support
-- Static or package-local SDL3
-- libserialport for the first serial implementation
-- Linux spidev and GPIO APIs for the direct ILI9341 backend
-- ALSA or the existing sound stack only when audio is enabled
+The software assumes the TermZero display module provides these signals. This
+table is the application interface contract, not an assembly guide:
 
-No target dependency on X11, Wayland, or a desktop compositor is allowed.
+| Signal | CardputerZero signal |
+|---|---|
+| SCLK | G11 / SPI0_CLK |
+| MOSI | G10 / SPI0_MOSI |
+| CS | G7 / SPI0_CS1 |
+| DC | G22 |
+| RST | G14 |
+| BL | G15 |
 
-The official pin map identifies SPI0 CS1 on G7 as the external chip select.
-The candidate adapter uses G7 for display CS and consumes G22, G26, and
-optionally G23 for DC, reset, and backlight control. Final assignment remains
-subject to a continuity test of the physical TERM512 adapter.
+The pin-connected Teensy uses `HAT_P0/G26` as USB `D+` and `HAT_P1/G23` as
+USB `D-`. M8CZ switches those pins to USB4 when a Teensy is required and
+restores the previous mode on exit. This layout leaves I2C on G2/G3 independent.
 
 ## M8 Protocol Boundary
 
@@ -152,12 +161,26 @@ required for core operation:
 
 See `DATA_CONTRACT.md` for the exact data inventory.
 
-## Initial Milestones
+## Serial Session Recovery
 
-1. Host-side architecture, mock display, frame, input, and serial state tests.
-2. CardputerZero dependency build and cross-link check.
-3. External display bring-up with a standalone probe.
-4. Real M8 screen and control MVP.
-5. Built-in HUD.
-6. Audio analysis and optional recording.
-7. Performance tuning, APPLaunch packaging, and long-run acceptance.
+The native serial state machine keeps M8CZ running while no Teensy is present
+and reopens the port after disconnects:
+
+1. Send `D`, drain the CDC output, wait 100ms, and send `E` to establish a clean
+   remote-display session.
+2. Send display resets during the initial warm-up.
+3. Retry `E` while fewer than 32 valid drawing packets have arrived.
+4. On exit, send `C 0` and `D`, drain the output, and allow 100ms for delivery.
+
+The wrapper restores the previous external-display owner after process exit.
+
+## Release Verification
+
+Release 0.3.28 is covered by:
+
+- 17 host tests, including serial drain and external-display handoff
+- AArch64 compilation and packaging verification
+- Five consecutive real-device cold starts with more than 4,700 drawing packets
+  per run and zero SLIP errors
+- Manual CardputerZero verification of repeated launch, external display,
+  keyboard control, and audible M8 audio

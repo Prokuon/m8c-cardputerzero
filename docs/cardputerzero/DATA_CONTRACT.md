@@ -1,4 +1,4 @@
-# M8C Data Contract
+# M8CZ Data Contract
 
 This file defines what the CardputerZero UI may claim to know. UI features must
 be based on one of the sources below.
@@ -19,12 +19,14 @@ These are available directly from m8c or its M8 command stream:
 - Oscilloscope waveform commands
 - Raw display pixel commands after rendering
 
-The current system-info values are decoded in `src/command.c`. The M8 command
-set does not include semantic song or sequencer state.
+The native CardputerZero backend decodes the current system-info values in
+`platform/cardputerzero/src/stream_renderer.c`. The upstream
+`src/command.c` remains the protocol reference. The M8 command set does not
+include semantic song or sequencer state.
 
-### Class B: Local m8c state
+### Class B: Local M8CZ state
 
-These values exist in or can be derived from the local m8c process:
+These values exist in or can be derived from the local M8CZ process:
 
 - Controller bitmask sent to M8
 - Shift/Play/Opt/Edit state
@@ -38,7 +40,7 @@ These values exist in or can be derived from the local m8c process:
 - Effective display FPS
 - SPI write duration and error counters
 
-The controller bitmask describes the input m8c sends. It is not a guarantee
+The controller bitmask describes the input M8CZ sends. It is not a guarantee
 that the M8 accepted or acted on a key event.
 
 ### Class C: Host measurements
@@ -103,4 +105,3 @@ The current protocol does not expose:
 - Hide or gracefully disable audio pages when no M8 audio device exists.
 - Do not display inferred tracker state without an explicit "estimated" label.
 - Never block launch on optional M8 audio.
-

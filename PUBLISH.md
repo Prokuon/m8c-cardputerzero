@@ -13,7 +13,8 @@ Portal: <https://dev.cardputer.cc/#/upload>
 - Architecture: `arm64`
 - Maintainer: Prokuon <52870372+Prokuon@users.noreply.github.com>
 - APPLaunch desktop path: `applications/m8c-cardputerzero.desktop`
-- Executable path: `bin/m8c`
+- APPLaunch wrapper: `bin/run-m8c`
+- Native executable: `bin/m8c`
 
 ## Source and Ownership
 
@@ -25,7 +26,7 @@ Portal: <https://dev.cardputer.cc/#/upload>
 
 - Application name: M8CZ
 - One-line summary: M8C for CardputerZero - M8 Headless tracker display and controller
-- Description: Runs m8c with an external ILI9341 display and uses the built-in display for connection, input, audio, and system diagnostics.
+- Description: Runs M8 Headless with an external ILI9341 display and uses the built-in display for HUD, keymap, display, audio, link, and system settings.
 - Categories: Music, Tools
 
 ## Assets
@@ -41,14 +42,14 @@ Portal: <https://dev.cardputer.cc/#/upload>
 
 ## Preflight
 
-- [ ] `.deb` exists and can be parsed.
-- [ ] Control fields contain Package, Version, Architecture, and Maintainer.
-- [ ] Architecture is appropriate for the package (`arm64` for native binaries).
-- [ ] APPLaunch `.desktop`, executable, and PNG icon exist inside the package.
+- [x] `.deb` exists and can be parsed.
+- [x] Control fields contain Package, Version, Architecture, and Maintainer.
+- [x] Architecture is appropriate for the package (`arm64` for native binaries).
+- [x] APPLaunch `.desktop`, executable, and PNG icon exist inside the package.
 - [ ] Package name ownership and update version are valid.
-- [ ] Listing copy and categories have been reviewed.
-- [ ] Four clean 320 x 170 baseline screenshots exist.
-- [ ] No credentials, tokens, or private server details are embedded.
+- [x] Listing copy and categories have been reviewed.
+- [x] Four clean 320 x 170 baseline screenshots exist.
+- [x] No credentials, tokens, or private server details are embedded.
 - [ ] The user explicitly approved external submission.
 
 ## Submission Result

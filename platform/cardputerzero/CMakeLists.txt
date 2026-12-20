@@ -8,6 +8,20 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
+set(M8C_CP0_APP_MANIFEST
+  "${CMAKE_CURRENT_SOURCE_DIR}/../../app-builder.json"
+)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${M8C_CP0_APP_MANIFEST}"
+)
+file(READ "${M8C_CP0_APP_MANIFEST}" M8C_CP0_APP_MANIFEST_JSON)
+string(JSON M8C_CP0_APP_VERSION GET
+  "${M8C_CP0_APP_MANIFEST_JSON}" version
+)
+if(NOT M8C_CP0_APP_VERSION)
+  message(FATAL_ERROR "Missing version in ${M8C_CP0_APP_MANIFEST}")
+endif()
+
 add_library(m8c_cp0_prep STATIC
   src/dirty_rects.c
   src/evdev_input.c
@@ -32,7 +46,10 @@ target_include_directories(m8c_cp0_prep
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
-target_compile_definitions(m8c_cp0_prep PRIVATE _DEFAULT_SOURCE)
+target_compile_definitions(m8c_cp0_prep PRIVATE
+  _DEFAULT_SOURCE
+  M8C_CP0_APP_VERSION="${M8C_CP0_APP_VERSION}"
+)
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(m8c_cp0_prep PRIVATE -Wall -Wextra -Wpedantic)

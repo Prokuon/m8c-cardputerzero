@@ -1,73 +1,76 @@
 # CardputerZero Device Baseline
 
-Observed through ADB on 2026-11-08.
+Observed during release validation on 2026-12-20.
 
 ## System
 
-- ADB serial: `CardputerZero-314ccdb6`
 - Hostname: `CardputerZero`
 - Debian GNU/Linux 13.7 trixie
 - Kernel: `6.18.39+rpt-rpi-v8`
 - Architecture: AArch64
 - `/proc/cardputerzero_hw_id`: `0x06`
-- ADB shell user: `root`
-- APPLaunch process PID 1425, running as `prokyon`
-- No `APPLaunch.service` unit; APPLaunch is started directly
+- APPLaunch runs as a systemd user service under `prokyon`
+- Installed package: `m8c-cardputerzero` `0.3.28`
 
 ## Built-In Display
 
-- `/dev/fb0`
-- `/dev/fb_lcd -> fb0`
+- Framebuffer: `/dev/fb0`
+- `/dev/fb_lcd` points to `/dev/fb0`
 - Resolution: `320x170`
-- Bits per pixel: 16
-- Framebuffer stride: 640 bytes
+- Framebuffer format: 16-bit, 640-byte stride
 - `/proc/fb` name: `panel-mipi-dbid`
 - DRM card: `/dev/dri/card1`
-- DRM path: `/dev/dri/by-path/platform-3f204000.spi-cs-0-card`
-- DRM mode: `320x170`, connected
 
-The built-in HUD was written successfully and captured from `/dev/fb0`.
-The hardware probe reads live M8 serial presence, battery capacity, and CPU
-temperature. Because Teensy is not connected, the verified frame shows
-`M8 LINK: WAITING`.
-APPLaunch must be paused or owned by the same process or its status bar can
-draw over the HUD.
+M8CZ owns this framebuffer while active for the status HUD. APPLaunch resumes
+the launcher after the app exits.
 
-![Built-in HUD captured from the connected device](device-hud.png)
+## External ILI9341 Display
 
-## External SPI Display
+- SPI device: `/dev/spidev0.1`
+- SPI clock: 20 MHz
+- MADCTL: `0xA8`
+- GPIO chip: `/dev/gpiochip0`
+- DC: G22
+- RST: G14
+- Backlight: G15
+- Chip select: G7 / SPI0 CS1
 
-- `/dev/spidev0.1` exists
-- Group: `spi`
-- SPI0 CS1 is owned by the kernel on GPIO7
-- EXT 5V is currently off
-- No `/dev/fb1` exists
-- External display hardware has not yet been powered or initialized
+The external 320x240 image, orientation, color, partial updates, and repeated
+startup behavior were validated on the physical device.
 
-## GPIO Availability
+`cardputer-display-mirror.service` is the normal idle owner of
+`/dev/spidev0.1`. M8CZ records and stops that owner before drawing, then
+restores it after exit.
 
-The BCM GPIO chip is `/dev/gpiochip0`.
+## Pin-Connected Teensy
 
-- GPIO7: SPI0 CS1, owned by spidev
-- GPIO9: SPI0 MISO
-- GPIO10: SPI0 MOSI
-- GPIO11: SPI0 SCLK
-- GPIO22: input, available
-- GPIO23: input, available
-- GPIO26: input, available
+- USB `D+`: HAT_P0 / G26 through EXT USB4 mode
+- USB `D-`: HAT_P1 / G23 through EXT USB4 mode
+- USB device: Dirtywave M8, `16c0:048a`
+- Serial port: `/dev/ttyACM0`
+- Interfaces: USB CDC serial and USB Audio
 
-M5IOE1 is `/dev/gpiochip2`. `ext_5v_out` is line 12 and currently low.
+M8CZ switches the HAT pins to USB4 when a pin-connected Teensy is not yet
+detected, then restores the previous USB4 setting on exit. Use the
+pin-connected path without a second Teensy micro USB connection.
 
-## Keyboard and Audio
+## Keyboard And Audio
 
 - Keyboard: `/dev/input/by-path/platform-3f804000.i2c-event`
-- ES8389 capture and playback device present as ALSA card 1
-- HDMI playback device present as ALSA card 0
-- Battery gauge present: capacity 85%, voltage 4.019 V
-- CPU temperature observed at 52 C
+- M8 capture device: PipeWire or ALSA M8 USB Audio
+- Playback device: ES8389 / CardputerZero speaker path
+- Route: `pw-record` or `parecord` piped to `pw-play` or `paplay`, with ALSA
+  fallback
 
-## Not Yet Connected
+Repeated launch, external display, keyboard control, reconnect behavior, and
+audible M8 output were accepted on the physical device.
 
-- Teensy M8 Headless is not present on USB
-- `/dev/m8headless` does not exist
-- No M8 USB Audio interface is enumerated
+## Power And Expansion
+
+- Top-connector power: `/sys/class/leds/ext_5v_out/brightness`
+- HAT USB mode: `/sys/class/leds/ext_usb_gpio_fun/brightness`
+- M8CZ attempts to enable switched EXT 5V when available.
+- I2C remains on G2/G3 and is independent of the display and USB4 pins.
+
+See [DISPLAY_AND_GPIO.md](DISPLAY_AND_GPIO.md) for the runtime interface
+contract.

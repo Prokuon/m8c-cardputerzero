@@ -7,6 +7,10 @@
 #include "m8c_cp0/frame.h"
 #include "m8c_cp0/keymap.h"
 
+#ifndef M8C_CP0_APP_VERSION
+#define M8C_CP0_APP_VERSION "dev"
+#endif
+
 typedef struct glyph {
   char character;
   uint8_t rows[7];
@@ -552,9 +556,11 @@ bool m8c_cp0_hud_render_settings(
           status->battery_percent,
           status->cpu_temperature_c);
       draw_text(pixels, width, height, 14, 34, 1, line, text);
+      snprintf(
+          line, sizeof(line), "M8CZ %s  HUD 320x170",
+          M8C_CP0_APP_VERSION);
       draw_text(
-          pixels, width, height, 14, 50, 1,
-          "M8C 0.3.22  HUD 320x170", muted);
+          pixels, width, height, 14, 50, 1, line, muted);
       draw_text(
           pixels, width, height, 14, 66, 1,
           "CONFIG: ~/.config/m8c-cardputerzero", muted);

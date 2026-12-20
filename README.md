@@ -14,7 +14,7 @@ Dirtywave application and is not affiliated with or endorsed by Dirtywave.
 
 - Direct M8 serial stream parsing over USB CDC
 - Waits for a missing Teensy and reconnects automatically after USB disconnects
-- Restores the previous external-display owner after M8C exits
+- Restores the previous external-display owner after M8CZ exits
 - External 320x240 ILI9341 output over SPI and GPIO
 - Built-in status HUD and five-page settings interface
 - CardputerZero keyboard control with persistent key mapping
@@ -55,17 +55,36 @@ The AArch64 executable is produced at:
 build/cardputerzero-aarch64/m8c_cp0_live_probe
 ```
 
-The installed APPLaunch package uses the customer-facing name `M8C` and installs
-the executable as `/usr/share/APPLaunch/bin/m8c`.
+The installed APPLaunch package uses the customer-facing name `M8CZ`. APPLaunch
+starts the wrapper at `/usr/share/APPLaunch/bin/run-m8c`, which launches the
+native executable at `/usr/share/APPLaunch/bin/m8c`.
+
+## Run On CardputerZero
+
+Install the Debian package, then open `M8CZ` from APPLaunch. The app shows the
+M8 screen on the external ILI9341 display and uses the built-in display for
+connection state, controls, audio state, and settings.
+
+- `Shift+Esc` opens the settings pages.
+- Hold `Esc` for about 0.8 seconds to exit to APPLaunch.
+- M8CZ stops another `/dev/spidev0.1` owner before drawing and restores it on a
+  clean exit.
+- M8CZ switches `HAT_P0/HAT_P1` to USB4 for a pin-connected Teensy and restores
+  the previous mode on exit.
+- If the Teensy is not present yet, M8CZ stays open and waits for it.
 
 ## Hardware
 
 - CardputerZero
-- Teensy 4.1 running M8 Headless firmware
-- ILI9341 display connected through the 14-pin EXT port
+- TermZero base display module with the 2.8-inch ILI9341 display
+- Teensy Expansion module with Teensy 4.1 running M8 Headless firmware
 
-Detailed wiring, protocol constraints, validation steps, and architecture notes
-are under [docs/cardputerzero](docs/cardputerzero).
+Mechanical integration, PCB design, power, and module assembly are maintained
+by the [TermZero project](https://github.com/Prokuon/termzero). M8CZ consumes
+the display and Teensy interfaces supplied by those modules.
+
+Software interface contracts, protocol constraints, validation steps, and
+architecture notes are under [docs/cardputerzero](docs/cardputerzero).
 
 ## License
 

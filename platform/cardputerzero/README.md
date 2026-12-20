@@ -34,18 +34,19 @@ The output frame is 320x240 RGB565 and is exactly 153,600 bytes.
 ./build/cardputerzero-prep/m8c_cp0_hud_probe hud.ppm
 ```
 
-The output is a 320x170 PPM preview of the built-in M8C status screen.
+The output is a 320x170 PPM preview of the built-in M8CZ status screen.
 
 ## Hardware Bring-Up Probe
 
-On CardputerZero, after wiring the TERM512 display and enabling ExtPort 5V:
+On CardputerZero with the TermZero display module installed:
 
 ```sh
 ./build/cardputerzero-prep/m8c_cp0_ili9341_probe \
   --spidev /dev/spidev0.1 \
   --speed 20000000 \
   --dc 22 \
-  --rst 26
+  --rst 14 \
+  --backlight 15
 ```
 
 Add `--enable-hat-power` when the `ext_5v_out` brightness control is available.

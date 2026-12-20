@@ -1,58 +1,38 @@
-# CardputerZero Development Status
+# M8CZ Development Status
 
-## Completed Without Hardware
+Release: `0.3.28`
 
-- Isolated m8c branch: `feature/cardputerzero`
-- Architecture and process model
-- Exact M8 data availability contract
-- Area512-based display and GPIO reference notes
-- Host test and hardware acceptance plan
-- Dirty rectangle manager
-- RGB565 frame and mock display sink
-- ILI9341 command and RGB565 byte model
-- Mock SPI transport and command recorder
-- CardputerZero key mapping state
-- Serial reconnect and retry state
-- M8 command-stream shadow parser
-- SDL3 offscreen 320x240 probe
-- APPLaunch wrapper and `.desktop` skeleton
-- APPLaunch Debian control skeleton
-- udev rule skeleton
-- Application Store publishing record
-- 256x256 M8C icon
-- CardputerZero information collection script
-- One-command preparation verification script
-- Official CardputerZero pin map and usage notes
-- Candidate EXT 14P ILI9341 mapping
-- TERM512 display and regulator reuse assessment
-- Configurable Linux spidev/ILI9341 display sink
-- Sysfs GPIO backend and HAT power helper
-- Linux evdev keyboard reader
-- Linux PTY-capable serial backend
-- M8 USB VID/PID discovery through sysfs
-- Linux fbdev backend for the built-in 320x170 display
-- External ILI9341 hardware bring-up probe
-- Internal HUD hardware bring-up probe
-- 320x170 built-in status HUD
-- Thermal and memory telemetry parsers
+Branch: `main`
 
-## Verified on Host
+## Implemented
 
-The preparation suite currently verifies:
+- Native C CardputerZero backend without SDL3 or libserialport
+- Direct M8 SLIP decoding and software rendering at 320x240
+- External ILI9341 output through `/dev/spidev0.1`
+- Built-in 320x170 status HUD through Linux fbdev
+- CardputerZero evdev keyboard mapping and persistent key configuration
+- Automatic EXT USB4 switching for a pin-connected Teensy
+- Waiting and automatic reconnection when the Teensy is absent
+- Clean M8 display-session setup, retry, disconnect, and serial drain
+- M8 USB Audio routing to the ES8389 speaker path
+- External-display ownership handoff and restoration
+- APPLaunch wrapper, AArch64 Debian package, icon, and store metadata
+- Screenshot generation and deterministic host verification
+
+## Verified On Host
+
+The verification suite currently checks:
 
 - Dirty rectangle merging and clipping
 - RGB565 drawing and full/partial presentation
-- ILI9341 reset, init, address-window, and big-endian RGB565 output
+- ILI9341 reset, initialization, address windows, and pixel ordering
 - F/X/Z/C and modifier key combinations
-- Serial backoff and reconnect transitions
+- Serial drain, reconnect, and retry behavior
 - M8 command-stream accounting and system-info extraction
-- SDL3 offscreen rendering at exactly 320x240
-- RGB565 frame size of 153,600 bytes
-- APPLaunch skeleton structure and icon dimensions
-- 14 automated host tests
-- Warning-clean AArch64 object compilation for all preparation sources
-- AArch64 probes and test executables cross-link successfully
-- AArch64 executables contain no host RPATH/RUNPATH
+- Built-in HUD snapshots at 320x170
+- External-display owner release and restore behavior
+- APPLaunch `.desktop`, executable, icon, and package inputs
+- AArch64 compilation and absence of host RPATH/RUNPATH entries
 
 Run:
 
@@ -60,46 +40,40 @@ Run:
 ./scripts/verify-cardputerzero-prep.sh
 ```
 
-## Blocked on CardputerZero Hardware
+The current suite passes 17 out of 17 CTest cases, the external-display
+handoff test, and the AArch64 build check.
 
-- Physical TERM512 adapter continuity test
-- ILI9341 power and signal integrity
-- Stable SPI frequency
-- Real spidev and GPIO access
-- APPLaunch user permissions
-- Physical key codes and multi-key rollover
-- Teensy serial enumeration
-- M8 USB audio enumeration
-- Built-in and external display concurrency
-- Real display performance
+## Verified On CardputerZero
 
-## Connected Device Baseline
+- Debian 13 AArch64 with APPLaunch running as `prokyon`
+- Installed `m8c-cardputerzero` version `0.3.28`
+- Built-in 320x170 framebuffer and M8CZ HUD
+- External ILI9341 display at 20 MHz with the production pin mapping
+- Pin-connected Teensy on G26/G23 through EXT USB4 mode
+- M8 serial enumeration, control input, and repeated cold starts
+- M8 USB Audio interface and ES8389 playback path
+- Restoration of `cardputer-display-mirror.service` after M8CZ exits
 
-The device is now connected through ADB and has been inspected. See
-`DEVICE_BASELINE.md`.
+Five consecutive 8-second cold starts completed with 5714, 5737, 5471, 5687,
+and 4757 drawing packets. All runs finished with `slip_errors=0`.
 
-Confirmed working:
+Manual CardputerZero acceptance confirmed repeated APPLaunch launch and exit,
+the external M8 screen, keyboard control, and audible M8 audio.
 
-- Debian 13 AArch64
-- Built-in 320x170 16-bit framebuffer
-- Built-in HUD write and framebuffer capture
-- `/dev/spidev0.1`
-- Built-in keyboard path
-- ES8389 audio devices
-- Battery and thermal telemetry
+## Known Engineering Risks
 
-Still pending:
+- The display warm-up retry threshold of 32 drawing packets is heuristic.
+  A permanently sparse or blank stream could cause repeated `E` commands.
+- Audio health checks process liveness, not whether captured PCM is non-silent.
+- Serial drain and child-process cleanup do not currently have hard timeouts.
+- Good sessions still report one startup packet with an unsupported type or
+  length (`invalid=1`), although `slip_errors=0` and rendering is unaffected.
+- A multi-hour endurance run has not been recorded for the documentation.
 
-- Teensy M8 Headless USB connection
-- EXT 5V enablement
-- External ILI9341 bring-up
+## Remaining Release Work
 
-## Next Work After Hardware Arrives
-
-1. Run `scripts/collect-cardputerzero-info.sh`.
-2. Measure the display connector and fill `DISPLAY_AND_GPIO.md`.
-3. Run the ILI9341 bring-up test at 20 MHz.
-4. Validate `/dev/spidev0.1` exposure and GPIO ownership.
-5. Connect the real fbdev HUD sink.
-6. Validate the physical keyboard and multi-key combinations.
-7. Validate Teensy VID/PID and M8 USB Audio.
+1. Fill the public source repository and uploader fields in `PUBLISH.md`.
+2. Complete the Application Store preflight checklist.
+3. Confirm the final public documentation.
+4. Push the release commit, create tag `v0.3.28`, and create a GitHub Release.
+5. Submit the `.deb` only after explicit approval.
