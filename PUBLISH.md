@@ -26,8 +26,11 @@ Portal: <https://dev.cardputer.cc/#/upload>
 
 - Application name: M8CZ
 - One-line summary: M8C for CardputerZero - M8 Headless tracker display and controller
-- Description: Runs M8 Headless with an external ILI9341 display and uses the built-in display for HUD, keymap, display, audio, link, and system settings.
-- Categories: Music, Tools
+- Description: Runs the Dirtywave M8 Headless client on CardputerZero with TermZero. Requires a Teensy 4.1 running M8 Headless firmware, the TermZero base display, and Teensy Expansion. Mirrors the tracker on the external ILI9341 display and uses the built-in display for HUD, key mapping, display, audio, link, and system settings.
+- Categories: Media, Hardware & IoT
+- Author: Prokuon
+- Share code: M8CZ
+- Localizations: English (default), Simplified Chinese
 
 ## Assets
 
@@ -46,7 +49,7 @@ Portal: <https://dev.cardputer.cc/#/upload>
 - [x] Control fields contain Package, Version, Architecture, and Maintainer.
 - [x] Architecture is appropriate for the package (`arm64` for native binaries).
 - [x] APPLaunch `.desktop`, executable, and PNG icon exist inside the package.
-- [ ] Package name ownership and update version are valid.
+- [x] Package name ownership and update version are valid.
 - [x] Listing copy and categories have been reviewed.
 - [x] Four clean 320 x 170 baseline screenshots exist.
 - [x] No credentials, tokens, or private server details are embedded.
