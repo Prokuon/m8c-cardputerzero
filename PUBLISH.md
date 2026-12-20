@@ -59,7 +59,7 @@ Portal: <https://dev.cardputer.cc/#/upload>
 
 - Status: `submitted for review`
 - Submitted at: `2026-12-20T18:41:33+08:00`
-- Portal message: CI and maintainer review pending for the first release.
+- Portal message: CI passed; maintainer review pending for the first release.
 - Actions URL: N/A
 - Tracking or pull-request URL: <https://github.com/CardputerZero/packages/pull/1824>
 - Review video: <https://github.com/Prokuon/m8c-cardputerzero/releases/download/v0.3.28/M8CZ-0.3.28-on-device-demo.mp4>
