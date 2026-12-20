@@ -53,12 +53,13 @@ Portal: <https://dev.cardputer.cc/#/upload>
 - [x] Listing copy and categories have been reviewed.
 - [x] Four clean 320 x 170 baseline screenshots exist.
 - [x] No credentials, tokens, or private server details are embedded.
-- [ ] The user explicitly approved external submission.
+- [x] The user explicitly approved external submission.
 
 ## Submission Result
 
-- Status: `not submitted`
-- Submitted at: TODO
-- Portal message: TODO
-- Actions URL: TODO
-- Tracking or pull-request URL: TODO
+- Status: `submitted for review`
+- Submitted at: `2026-12-20T18:41:33+08:00`
+- Portal message: CI and maintainer review pending for the first release.
+- Actions URL: N/A
+- Tracking or pull-request URL: <https://github.com/CardputerZero/packages/pull/1824>
+- Review video: <https://github.com/Prokuon/m8c-cardputerzero/releases/download/v0.3.28/M8CZ-0.3.28-on-device-demo.mp4>
