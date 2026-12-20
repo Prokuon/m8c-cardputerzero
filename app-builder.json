@@ -1,17 +1,22 @@
 {
-  "app_name": "M8C CardputerZero",
+  "app_name": "M8CZ",
   "package_name": "m8c-cardputerzero",
-  "version": "0.3.22",
-  "description": "Dirtywave M8 Headless client with an external 320x240 display, built-in status HUD, audio, and five-page settings.",
+  "version": "0.3.28",
+  "description": "M8CZ (M8C for CardputerZero): Dirtywave M8 Headless client with an external display, HUD, audio, and five-page settings.",
   "store": {
-    "summary": "M8 Headless tracker display and controller for CardputerZero",
+    "summary": "M8C for CardputerZero - M8 Headless tracker display and controller",
     "description": "Runs M8 Headless with an external ILI9341 display and uses the built-in display for HUD, keymap, display, audio, link, and system settings.",
     "categories": [
       "Music",
       "Tools"
     ],
-    "screenshots": [],
-    "icon": "packaging/share/images/m8c-cardputerzero.png",
+    "screenshots": [
+      "store/screenshots/01-main-hud.png",
+      "store/screenshots/02-keymap-settings.png",
+      "store/screenshots/03-display-settings.png",
+      "store/screenshots/04-audio-settings.png"
+    ],
+    "icon": "packaging/share/images/m8cz.png",
     "license": "MIT",
     "source_repo": "TODO",
     "author": {

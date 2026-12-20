@@ -7,11 +7,11 @@ Portal: <https://dev.cardputer.cc/#/upload>
 
 ## Package
 
-- Debian package path: `build/applauncher-package/m8c-cardputerzero_0.3.22-m5stack1_arm64.deb`
+- Debian package path: `build/applauncher-package/m8c-cardputerzero_0.3.28-m5stack1_arm64.deb`
 - Package: `m8c-cardputerzero`
-- Version: `0.3.22`
+- Version: `0.3.28`
 - Architecture: `arm64`
-- Maintainer: TODO
+- Maintainer: Prokuon <52870372+Prokuon@users.noreply.github.com>
 - APPLaunch desktop path: `applications/m8c-cardputerzero.desktop`
 - Executable path: `bin/m8c`
 
@@ -23,19 +23,19 @@ Portal: <https://dev.cardputer.cc/#/upload>
 
 ## Listing
 
-- Application name: M8C CardputerZero
-- One-line summary: M8 Headless tracker display and controller for CardputerZero
+- Application name: M8CZ
+- One-line summary: M8C for CardputerZero - M8 Headless tracker display and controller
 - Description: Runs m8c with an external ILI9341 display and uses the built-in display for connection, input, audio, and system diagnostics.
 - Categories: Music, Tools
 
 ## Assets
 
-- 256 x 256 source icon: `packaging/share/images/m8c-cardputerzero.png`
-- Icon packaged in `.deb`: TODO
-- Screenshot 1 (320 x 170): TODO
-- Screenshot 2 (320 x 170): TODO
-- Screenshot 3 (320 x 170): TODO
-- Screenshot 4 (320 x 170): TODO
+- 256 x 256 source icon: `packaging/share/images/m8cz.png`
+- Icon packaged in `.deb`: `usr/share/APPLaunch/share/images/m8cz.png`
+- Screenshot 1 (320 x 170): `store/screenshots/01-main-hud.png`
+- Screenshot 2 (320 x 170): `store/screenshots/02-keymap-settings.png`
+- Screenshot 3 (320 x 170): `store/screenshots/03-display-settings.png`
+- Screenshot 4 (320 x 170): `store/screenshots/04-audio-settings.png`
 - Optional screenshot 5 (portal supports up to 6): TODO
 - Optional screenshot 6 (portal supports up to 6): TODO
 

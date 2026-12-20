@@ -1,0 +1,114 @@
+#!/bin/sh
+set -eu
+
+display_device=${1:-/dev/spidev0.1}
+state_file=${2:-}
+if [ -n "$state_file" ]; then
+    umask 077
+    mkdir -p "$(dirname "$state_file")"
+    : > "$state_file"
+fi
+if [ ! -e "$display_device" ]; then
+    exit 0
+fi
+
+find_owners() {
+    if command -v fuser >/dev/null 2>&1; then
+        fuser "$display_device" 2>/dev/null |
+            sed 's/^.*://' |
+            tr ' ' '\n' |
+            sed '/^$/d' |
+            sort -nu
+        return 0
+    fi
+
+    for descriptor in /proc/[0-9]*/fd/*; do
+        [ -e "$descriptor" ] || continue
+        target=$(readlink "$descriptor" 2>/dev/null) || continue
+        [ "$target" = "$display_device" ] || continue
+        pid=${descriptor#/proc/}
+        printf '%s\n' "${pid%%/*}"
+    done | sort -nu
+}
+
+owners=$(find_owners)
+if [ -z "$owners" ]; then
+    exit 0
+fi
+
+printf 'm8c: releasing external display from PID(s):' >&2
+printf ' %s' $owners >&2
+printf '\n' >&2
+
+units=
+prokuon_path=
+for pid in $owners; do
+    cgroup=$(cat "/proc/$pid/cgroup" 2>/dev/null || true)
+    unit=$(
+        printf '%s\n' "$cgroup" |
+            sed -n 's#.*\/\([^/][^/]*\.service\)$#\1#p' |
+            head -n 1
+    )
+    case "$unit" in
+        ""|APPLaunch.service|user@*.service)
+            if [ -r "/proc/$pid/cmdline" ]; then
+                cmdline=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)
+                for argument in $cmdline; do
+                    case "$argument" in
+                        */prokuon-screen/daemon.py)
+                            prokuon_path=$argument
+                            ;;
+                    esac
+                done
+            fi
+            ;;
+        *)
+            units=$(printf '%s\n%s\n' "$units" "$unit")
+            ;;
+    esac
+done
+
+if [ -n "$state_file" ]; then
+    for unit in $(printf '%s\n' "$units" | sed '/^$/d' | sort -u); do
+        printf 'service\t%s\n' "$unit" >> "$state_file"
+    done
+    if [ -n "$prokuon_path" ]; then
+        printf 'prokuon\t%s\n' "$prokuon_path" >> "$state_file"
+    fi
+fi
+
+for unit in $(printf '%s\n' "$units" | sed '/^$/d' | sort -u); do
+    systemctl --user stop "$unit" >/dev/null 2>&1 || true
+done
+
+remaining=$(find_owners)
+if [ -z "$remaining" ]; then
+    exit 0
+fi
+
+kill -TERM $remaining 2>/dev/null || true
+attempt=0
+while [ "$attempt" -lt 20 ]; do
+    sleep 0.1
+    remaining=$(find_owners)
+    if [ -z "$remaining" ]; then
+        exit 0
+    fi
+    attempt=$((attempt + 1))
+done
+
+kill -KILL $remaining 2>/dev/null || true
+attempt=0
+while [ "$attempt" -lt 20 ]; do
+    sleep 0.05
+    remaining=$(find_owners)
+    if [ -z "$remaining" ]; then
+        exit 0
+    fi
+    attempt=$((attempt + 1))
+done
+
+printf 'm8c: external display is still held by PID(s):' >&2
+printf ' %s' $remaining >&2
+printf '\n' >&2
+exit 1

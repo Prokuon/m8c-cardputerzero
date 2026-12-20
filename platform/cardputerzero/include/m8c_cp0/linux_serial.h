@@ -29,6 +29,7 @@ bool m8c_cp0_linux_serial_write(
     m8c_cp0_linux_serial *serial,
     const uint8_t *buffer,
     size_t length);
+bool m8c_cp0_linux_serial_drain(m8c_cp0_linux_serial *serial);
 bool m8c_cp0_find_m8_serial(char *path, size_t path_size);
 void m8c_cp0_linux_serial_close(m8c_cp0_linux_serial *serial);
 

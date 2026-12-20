@@ -23,6 +23,7 @@
 
 #define LIVE_SERIAL_BUFFER 4096u
 #define LIVE_KEYMAP_ACTION_COUNT 8u
+#define DISPLAY_WARMUP_DRAW_PACKETS 32u
 #define EXT_USB_MODE_PATH \
   "/sys/class/leds/ext_usb_gpio_fun/brightness"
 
@@ -405,67 +406,34 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  const bool serial_auto_detect = serial_path[0] == '\0';
   bool ext_usb_mode_changed = false;
   int previous_ext_usb_value = 0;
-  bool serial_found =
-      serial_path[0] != '\0' ||
-      m8c_cp0_find_m8_serial(serial_path, sizeof(serial_path));
-  if (!serial_found && enable_hat_power && enable_ext_usb &&
+  char detected_serial_path[160] = {0};
+  const bool serial_present =
+      serial_auto_detect
+          ? m8c_cp0_find_m8_serial(
+                detected_serial_path, sizeof(detected_serial_path))
+          : access(serial_path, R_OK | W_OK) == 0;
+  if (!serial_present && serial_auto_detect &&
+      enable_hat_power && enable_ext_usb &&
       m8c_cp0_read_first_int(
-          EXT_USB_MODE_PATH, &previous_ext_usb_value)) {
-    if (previous_ext_usb_value == 0 &&
-        m8c_cp0_hat_power_set(EXT_USB_MODE_PATH, true)) {
-      ext_usb_mode_changed = true;
-      fprintf(stderr, "%s: switched HAT pins to USB4, waiting for M8\n",
-              program);
-      for (unsigned attempt = 0; attempt < 100; ++attempt) {
-        usleep(100000);
-        if (m8c_cp0_find_m8_serial(
-                serial_path, sizeof(serial_path))) {
-          usleep(500000);
-          serial_found =
-              access(serial_path, R_OK | W_OK) == 0 &&
-              m8c_cp0_find_m8_serial(
-                  serial_path, sizeof(serial_path));
-          if (serial_found) {
-            break;
-          }
-        }
-      }
-    }
-  }
-  if (!serial_found) {
-    fprintf(stderr, "%s: M8 Headless serial device not found\n", program);
-    restore_ext_usb_mode(
-        ext_usb_mode_changed, previous_ext_usb_value);
-    m8c_cp0_linux_ili9341_stop(&display);
-    return 1;
+          EXT_USB_MODE_PATH, &previous_ext_usb_value) &&
+      previous_ext_usb_value == 0 &&
+      m8c_cp0_hat_power_set(EXT_USB_MODE_PATH, true)) {
+    ext_usb_mode_changed = true;
+    fprintf(stderr, "%s: switched HAT pins to USB4, waiting for M8\n",
+            program);
   }
 
   m8c_cp0_linux_serial serial;
   m8c_cp0_linux_serial_init(&serial);
   bool serial_opened = false;
-  for (unsigned attempt = 0; attempt < 20; ++attempt) {
-    if (m8c_cp0_linux_serial_open(&serial, serial_path)) {
-      serial_opened = true;
-      break;
-    }
-    usleep(100000);
-  }
-  if (!serial_opened) {
-    fprintf(stderr, "%s: failed to open %s\n", program, serial_path);
-    restore_ext_usb_mode(
-        ext_usb_mode_changed, previous_ext_usb_value);
-    m8c_cp0_linux_ili9341_stop(&display);
-    return 1;
-  }
-  usleep(200000);
 
   m8c_cp0_evdev_input input;
   m8c_cp0_evdev_input_init(&input);
   if (!m8c_cp0_evdev_input_open_default(&input)) {
     fprintf(stderr, "%s: CardputerZero keyboard not found\n", program);
-    m8c_cp0_linux_serial_close(&serial);
     restore_ext_usb_mode(
         ext_usb_mode_changed, previous_ext_usb_value);
     m8c_cp0_linux_ili9341_stop(&display);
@@ -476,11 +444,8 @@ int main(int argc, char **argv) {
       .recorder = -1,
       .player = -1,
   };
-  bool audio_routing_enabled = enable_audio;
-  if (audio_routing_enabled && !start_audio(&audio, program)) {
-    fprintf(stderr, "%s: warning: M8 audio route unavailable\n", program);
-    stop_audio(&audio);
-  }
+  bool audio_intended = enable_audio;
+  bool audio_routing_enabled = false;
 
   const size_t pixel_count =
       M8C_CP0_DISPLAY_WIDTH * M8C_CP0_DISPLAY_HEIGHT;
@@ -558,13 +523,19 @@ int main(int argc, char **argv) {
 
   const uint8_t enable = 'E';
   const uint8_t reset = 'R';
+  const uint8_t disconnect = 'D';
   const double started = monotonic_seconds();
   const double first_present_at = started + 1.25;
   static const double display_reset_offsets[] = {0.5, 0.6, 1.0};
-  size_t display_reset_index = 0;
-  if (!m8c_cp0_linux_serial_write(&serial, &enable, 1)) {
-    fprintf(stderr, "%s: failed to enable M8 display\n", program);
-  }
+  const size_t display_reset_count =
+      sizeof(display_reset_offsets) / sizeof(display_reset_offsets[0]);
+  size_t display_reset_index = display_reset_count;
+  bool serial_ever_connected = false;
+  unsigned serial_reconnect_count = 0;
+  double serial_connected_at = 0.0;
+  double next_serial_scan = 0.0;
+  double next_enable_retry_at = 0.0;
+  unsigned enable_retry_count = 0;
 
   double last_present = 0.0;
   double last_hud = -1.0;
@@ -578,51 +549,148 @@ int main(int argc, char **argv) {
   uint8_t rendered_controller_bits = 0;
   uint8_t buffer[LIVE_SERIAL_BUFFER];
   printf("M8C live: serial=%s display=%s mode=0x%02X\n",
-         serial_path,
+         serial_auto_detect ? "auto" : serial_path,
          display_config.spidev_path,
          display_config.madctl);
   printf("M8C keymap: %s (Shift+Esc opens settings)\n", binding_path);
+  fprintf(stderr, "%s: waiting for M8 Headless USB serial device\n", program);
   fflush(stdout);
 
   while (!stop_requested &&
          (run_seconds == 0 ||
           monotonic_seconds() - started < (double)run_seconds)) {
-    struct pollfd serial_poll = {
-        .fd = serial.fd,
-        .events = POLLIN,
-    };
-    const int poll_result = poll(&serial_poll, 1, 20);
-    if (poll_result < 0 && errno != EINTR) {
-      fprintf(stderr, "%s: serial poll failed: %s\n",
-              program, strerror(errno));
-      break;
-    }
-    if (poll_result > 0 &&
-        (serial_poll.revents & (POLLERR | POLLHUP | POLLNVAL))) {
-      fprintf(stderr, "%s: M8 serial disconnected\n", program);
-      break;
-    }
-    if (poll_result > 0 && (serial_poll.revents & POLLIN)) {
-      const ssize_t count = m8c_cp0_linux_serial_read(
-          &serial, buffer, sizeof(buffer));
-      if (count < 0 && errno != EAGAIN && errno != EINTR) {
-        fprintf(stderr, "%s: serial read failed: %s\n",
-                program, strerror(errno));
-        break;
+    double now = monotonic_seconds();
+    bool serial_lost = false;
+
+    if (!serial_opened && now >= next_serial_scan) {
+      next_serial_scan = now + 0.25;
+      bool serial_available;
+      if (serial_auto_detect) {
+        serial_available = m8c_cp0_find_m8_serial(
+            serial_path, sizeof(serial_path));
+      } else {
+        serial_available = access(serial_path, R_OK | W_OK) == 0;
       }
-      for (ssize_t index = 0; index < count; ++index) {
-        (void)m8c_cp0_slip_decoder_feed(
-            &slip, buffer[index], render_packet, &renderer);
+      if (serial_available &&
+          m8c_cp0_linux_serial_open(&serial, serial_path)) {
+        (void)m8c_cp0_linux_serial_write(&serial, &disconnect, 1);
+        (void)m8c_cp0_linux_serial_drain(&serial);
+        usleep(100000);
+        serial_connected_at = monotonic_seconds();
+        next_enable_retry_at = serial_connected_at + 1.0;
+        enable_retry_count = 0;
+        display_reset_index = 0;
+        sent_controller = 0;
+        m8c_cp0_slip_decoder_init(&slip);
+        m8c_cp0_stream_renderer_clear(&renderer);
+        m8c_cp0_stream_renderer_set_content_y_offset(&renderer, -1);
+        settings_dirty = true;
+        last_hud = -1.0;
+        if (m8c_cp0_linux_serial_write(&serial, &enable, 1)) {
+          serial_opened = true;
+          if (serial_ever_connected) {
+            serial_reconnect_count++;
+          }
+          serial_ever_connected = true;
+          fprintf(stderr, "%s: M8 connected on %s\n", program, serial_path);
+          if (audio_intended) {
+            audio_routing_enabled = start_audio(&audio, program);
+            if (!audio_routing_enabled) {
+              fprintf(
+                  stderr,
+                  "%s: warning: M8 audio route unavailable\n",
+                  program);
+              stop_audio(&audio);
+            }
+            next_audio_check = now + 2.0;
+          }
+        } else {
+          fprintf(stderr, "%s: failed to enable M8 display\n", program);
+          m8c_cp0_linux_serial_close(&serial);
+        }
       }
     }
 
-    const double now = monotonic_seconds();
+    if (serial_opened) {
+      struct pollfd serial_poll = {
+          .fd = serial.fd,
+          .events = POLLIN,
+      };
+      const int poll_result = poll(&serial_poll, 1, 20);
+      if (poll_result < 0 && errno != EINTR) {
+        fprintf(stderr, "%s: serial poll failed: %s\n",
+                program, strerror(errno));
+        serial_lost = true;
+      } else {
+        if (poll_result > 0 &&
+            (serial_poll.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+          fprintf(stderr, "%s: M8 serial disconnected\n", program);
+          serial_lost = true;
+        }
+        if (!serial_lost && poll_result > 0 &&
+            (serial_poll.revents & POLLIN)) {
+          const ssize_t count = m8c_cp0_linux_serial_read(
+              &serial, buffer, sizeof(buffer));
+          if (count < 0 && errno != EAGAIN && errno != EINTR) {
+            fprintf(stderr, "%s: serial read failed: %s\n",
+                    program, strerror(errno));
+            serial_lost = true;
+          } else if (count > 0) {
+            for (ssize_t index = 0; index < count; ++index) {
+              (void)m8c_cp0_slip_decoder_feed(
+                  &slip, buffer[index], render_packet, &renderer);
+            }
+          }
+        }
+      }
+    } else {
+      usleep(20000);
+    }
+
+    if (serial_lost && serial_opened) {
+      m8c_cp0_linux_serial_close(&serial);
+      serial_opened = false;
+      stop_audio(&audio);
+      audio_routing_enabled = false;
+      sent_controller = 0;
+      display_reset_index = display_reset_count;
+      m8c_cp0_slip_decoder_init(&slip);
+      m8c_cp0_stream_renderer_clear(&renderer);
+      m8c_cp0_stream_renderer_set_content_y_offset(&renderer, -1);
+      settings_dirty = true;
+      last_hud = -1.0;
+      now = monotonic_seconds();
+      next_serial_scan = now + 0.25;
+      next_enable_retry_at = 0.0;
+      enable_retry_count = 0;
+      fprintf(stderr, "%s: waiting for M8 Headless reconnect\n", program);
+    }
+
+    now = monotonic_seconds();
     if (display_reset_index <
-            sizeof(display_reset_offsets) /
-                sizeof(display_reset_offsets[0]) &&
-        now - started >= display_reset_offsets[display_reset_index]) {
+            display_reset_count &&
+        serial_opened &&
+        now - serial_connected_at >=
+            display_reset_offsets[display_reset_index]) {
       (void)m8c_cp0_linux_serial_write(&serial, &reset, 1);
       display_reset_index++;
+    }
+    const uint32_t display_draw_packets =
+        renderer.rectangles + renderer.characters + renderer.waveforms;
+    if (serial_opened &&
+        display_draw_packets < DISPLAY_WARMUP_DRAW_PACKETS &&
+        now >= next_enable_retry_at) {
+      next_enable_retry_at = now + 1.0;
+      enable_retry_count++;
+      if (m8c_cp0_linux_serial_write(&serial, &enable, 1)) {
+        (void)m8c_cp0_linux_serial_drain(&serial);
+        if (enable_retry_count == 1) {
+          fprintf(
+              stderr,
+              "%s: retrying M8 display enable until drawing packets arrive\n",
+              program);
+        }
+      }
     }
 
     if (m8c_cp0_evdev_input_poll(&input, &keymap, 0) < 0) {
@@ -643,7 +711,7 @@ int main(int argc, char **argv) {
       settings_page = M8C_CP0_SETTINGS_KEYMAP;
       settings_dirty = true;
       settings_latched_code = M8C_CP0_LINUX_KEY_ESC;
-      if (sent_controller != 0) {
+      if (serial_opened && sent_controller != 0) {
         const uint8_t release[] = {'C', 0};
         (void)m8c_cp0_linux_serial_write(
             &serial, release, sizeof(release));
@@ -664,7 +732,7 @@ int main(int argc, char **argv) {
       settings_page = (enum m8c_cp0_settings_page)(
           input.last_key_code - M8C_CP0_LINUX_KEY_4);
       settings_dirty = true;
-      if (sent_controller != 0) {
+      if (serial_opened && sent_controller != 0) {
         const uint8_t release[] = {'C', 0};
         (void)m8c_cp0_linux_serial_write(
             &serial, release, sizeof(release));
@@ -721,21 +789,34 @@ int main(int argc, char **argv) {
         settings_dirty = true;
       } else if (settings_page == M8C_CP0_SETTINGS_AUDIO &&
                  code == M8C_CP0_LINUX_KEY_SPACE) {
-        if (audio_routing_enabled) {
+        if (audio_intended) {
+          audio_intended = false;
           stop_audio(&audio);
           audio_routing_enabled = false;
         } else {
-          audio_routing_enabled = start_audio(&audio, program);
+          audio_intended = true;
+          if (serial_opened) {
+            audio_routing_enabled = start_audio(&audio, program);
+            if (!audio_routing_enabled) {
+              fprintf(
+                  stderr,
+                  "%s: warning: M8 audio route unavailable\n",
+                  program);
+            }
+          }
         }
         settings_dirty = true;
       } else if (settings_page == M8C_CP0_SETTINGS_LINK &&
                  code == M8C_CP0_LINUX_KEY_SPACE) {
-        (void)m8c_cp0_linux_serial_write(&serial, &reset, 1);
+        if (serial_opened) {
+          (void)m8c_cp0_linux_serial_write(&serial, &reset, 1);
+        }
         settings_dirty = true;
       }
     }
 
-    if (!settings_open && keymap.controller_bits != sent_controller) {
+    if (serial_opened && !settings_open &&
+        keymap.controller_bits != sent_controller) {
       const uint8_t controller[] = {
           'C',
           keymap.controller_bits,
@@ -746,7 +827,9 @@ int main(int argc, char **argv) {
     }
     if (keymap.reset_requested) {
       keymap.reset_requested = false;
-      (void)m8c_cp0_linux_serial_write(&serial, &reset, 1);
+      if (serial_opened) {
+        (void)m8c_cp0_linux_serial_write(&serial, &reset, 1);
+      }
     }
 
     if (hud_enabled && hud_key_state_valid && !settings_open &&
@@ -777,11 +860,17 @@ int main(int argc, char **argv) {
     } else {
       escape_pressed_at = -1.0;
     }
-    if (audio_routing_enabled && now >= next_audio_check) {
-      if (!audio_route_healthy(&audio)) {
+    if (serial_opened && audio_intended && now >= next_audio_check) {
+      if (!audio_routing_enabled || !audio_route_healthy(&audio)) {
         fprintf(stderr, "%s: audio route stopped, restarting\n", program);
         stop_audio(&audio);
         audio_routing_enabled = start_audio(&audio, program);
+        if (!audio_routing_enabled) {
+          fprintf(
+              stderr,
+              "%s: warning: M8 audio route unavailable\n",
+              program);
+        }
       }
       next_audio_check = now + 2.0;
     }
@@ -812,7 +901,7 @@ int main(int argc, char **argv) {
           "/sys/class/leds/ext_5v_out/brightness",
           &ext_power_brightness);
       m8c_cp0_hud_status status = {
-          .connected = true,
+          .connected = serial_opened,
           .audio_ok = audio_routing_enabled &&
                       audio.recorder > 0 && audio.player > 0,
           .ext_power = ext_power_brightness > 0,
@@ -827,12 +916,12 @@ int main(int argc, char **argv) {
           .battery_percent = -1,
           .cpu_temperature_c = 0,
           .display_fps = display_fps,
-          .serial_reconnects = 0,
+          .serial_reconnects = serial_reconnect_count,
           .spi_speed_mhz = display_config.spi_speed_hz / 1000000u,
           .packet_count = renderer.packets,
           .invalid_packets = renderer.invalid_packets,
           .slip_errors = slip.errors,
-          .serial_path = serial_path,
+          .serial_path = serial_path[0] != '\0' ? serial_path : "waiting",
       };
       (void)m8c_cp0_read_first_int(
           "/sys/class/power_supply/bq27220-0/capacity",
@@ -875,14 +964,19 @@ int main(int argc, char **argv) {
     }
   }
 
-  const uint8_t release[] = {'C', 0};
-  (void)m8c_cp0_linux_serial_write(&serial, release, sizeof(release));
-  const uint8_t disable = 'D';
-  (void)m8c_cp0_linux_serial_write(&serial, &disable, 1);
-  printf("M8C live stopped: packets=%u invalid=%u slip_errors=%u\n",
-         renderer.packets,
-         renderer.invalid_packets,
-         slip.errors);
+  if (serial_opened) {
+    const uint8_t release[] = {'C', 0};
+    (void)m8c_cp0_linux_serial_write(&serial, release, sizeof(release));
+    (void)m8c_cp0_linux_serial_write(&serial, &disconnect, 1);
+    (void)m8c_cp0_linux_serial_drain(&serial);
+    usleep(100000);
+  }
+  printf(
+      "M8C live stopped: packets=%u draw=%u invalid=%u slip_errors=%u\n",
+      renderer.packets,
+      renderer.rectangles + renderer.characters + renderer.waveforms,
+      renderer.invalid_packets,
+      slip.errors);
   if (dump_frame_path[0] != '\0') {
     FILE *dump = fopen(dump_frame_path, "wb");
     if (dump != NULL) {

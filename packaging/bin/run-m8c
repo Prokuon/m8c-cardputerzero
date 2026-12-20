@@ -2,6 +2,41 @@
 set -eu
 
 APP_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+state_dir=${XDG_RUNTIME_DIR:-/tmp}
+state_file="$state_dir/m8c-external-display-$$.state"
+m8c_pid=
+restore_needed=0
+cleaning=0
+
+cleanup() {
+    status=${1:-$?}
+    if [ "$cleaning" -eq 1 ]; then
+        exit "$status"
+    fi
+    cleaning=1
+    trap - 0 1 2 15
+
+    if [ -n "$m8c_pid" ] && kill -0 "$m8c_pid" 2>/dev/null; then
+        kill -TERM "$m8c_pid" 2>/dev/null || true
+        wait "$m8c_pid" 2>/dev/null || true
+    fi
+    m8c_pid=
+
+    if [ "$restore_needed" -eq 1 ]; then
+        "$APP_DIR/restore-external-display" \
+            "$state_file" /dev/spidev0.1 || true
+    fi
+    rm -f "$state_file"
+    exit "$status"
+}
+
+trap 'cleanup $?' 0
+trap 'cleanup 130' 2
+trap 'cleanup 143' 15
+trap 'cleanup 129' 1
+
+restore_needed=1
+"$APP_DIR/release-external-display" /dev/spidev0.1 "$state_file"
 
 hat_power=/sys/class/leds/ext_5v_out/brightness
 if [ -r "$hat_power" ] && [ "$(cat "$hat_power")" != "1" ]; then
@@ -9,25 +44,9 @@ if [ -r "$hat_power" ] && [ "$(cat "$hat_power")" != "1" ]; then
         "m8c: EXT 5V is off; enable Settings > ExtPort if the display is dark" >&2
 fi
 
-mirror_service=cardputer-display-mirror.service
-mirror_was_active=0
-if systemctl --user is-active --quiet "$mirror_service" 2>/dev/null; then
-    mirror_was_active=1
-    systemctl --user stop "$mirror_service" 2>/dev/null || true
-fi
-
-restore_mirror() {
-    if [ "$mirror_was_active" -eq 1 ]; then
-        systemctl --user start "$mirror_service" 2>/dev/null || true
-    fi
-}
-
-trap restore_mirror EXIT INT TERM HUP
-set +e
-"$APP_DIR/m8c" "$@"
-status=$?
-set -e
-restore_mirror
-mirror_was_active=0
-trap - EXIT INT TERM HUP
-exit "$status"
+"$APP_DIR/m8c" "$@" &
+m8c_pid=$!
+status=0
+wait "$m8c_pid" || status=$?
+m8c_pid=
+cleanup "$status"

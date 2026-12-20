@@ -1,0 +1,71 @@
+#!/bin/sh
+set -eu
+
+state_file=${1:?usage: restore-external-display STATE_FILE [DEVICE]}
+display_device=${2:-/dev/spidev0.1}
+
+if [ ! -s "$state_file" ]; then
+    exit 0
+fi
+
+device_is_busy() {
+    command -v fuser >/dev/null 2>&1 || return 1
+    fuser "$display_device" >/dev/null 2>&1
+}
+
+attempt=0
+while device_is_busy && [ "$attempt" -lt 20 ]; do
+    sleep 0.1
+    attempt=$((attempt + 1))
+done
+if device_is_busy; then
+    printf 'm8c: external display is still busy; skipping restore\n' >&2
+    exit 1
+fi
+
+tab=$(printf '\t')
+while IFS="$tab" read -r owner_kind owner_value; do
+    case "$owner_kind" in
+        service)
+            case "$owner_value" in
+                ""|*/*|*" "*)
+                    continue
+                    ;;
+                *.service)
+                    if systemctl --user start "$owner_value" >/dev/null 2>&1; then
+                        printf 'm8c: restored external-display service %s\n' \
+                            "$owner_value" >&2
+                        exit 0
+                    fi
+                    ;;
+            esac
+            ;;
+        prokuon)
+            case "$owner_value" in
+                */prokuon-screen/daemon.py)
+                    ;;
+                *)
+                    continue
+                    ;;
+            esac
+            if [ ! -f "$owner_value" ] || [ -z "${HOME:-}" ]; then
+                continue
+            fi
+            pid_file="$HOME/.cache/prokuon-screen/daemon.pid"
+            if [ -r "$pid_file" ]; then
+                running_pid=$(cat "$pid_file" 2>/dev/null || true)
+                if [ -n "$running_pid" ] && [ -d "/proc/$running_pid" ]; then
+                    exit 0
+                fi
+            fi
+            log_dir="$HOME/.cache/prokuon-screen"
+            mkdir -p "$log_dir"
+            nohup /usr/bin/python3 "$owner_value" \
+                >>"$log_dir/daemon.log" 2>&1 < /dev/null &
+            printf 'm8c: restored prokuon-screen daemon\n' >&2
+            exit 0
+            ;;
+    esac
+done < "$state_file"
+
+exit 0

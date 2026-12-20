@@ -57,6 +57,9 @@ done
 "$APP_DIR/scripts/build-cardputerzero-aarch64.sh"
 
 sh -n "$APP_DIR/packaging/bin/run-m8c"
+sh -n "$APP_DIR/packaging/bin/release-external-display"
+sh -n "$APP_DIR/packaging/bin/restore-external-display"
+"$APP_DIR/tests/cardputerzero/test_external_display_handoff.sh"
 bash -n "$APP_DIR/scripts/collect-cardputerzero-info.sh"
 
 APP_DIR="$APP_DIR" python3 - <<'PY'
@@ -81,10 +84,10 @@ desktop = (
 ).read_text(encoding="utf-8")
 for expected in (
     "[Desktop Entry]",
-    "Name=M8C",
+    "Name=M8CZ",
     "Exec=bin/run-m8c",
     "Terminal=false",
-    "Icon=share/images/m8c-cardputerzero.png",
+    "Icon=share/images/m8cz.png",
 ):
     assert expected in desktop, expected
 

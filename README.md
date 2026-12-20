@@ -1,6 +1,8 @@
-# M8C CardputerZero
+# M8CZ
 
-An independent CardputerZero client for the Dirtywave M8 Headless protocol.
+M8CZ means **M8C for CardputerZero**.
+
+M8CZ is an independent CardputerZero client for the Dirtywave M8 Headless protocol.
 It mirrors the tracker on an external 320x240 ILI9341 display while using the
 built-in 320x170 screen for status, controls, audio state, and settings.
 
@@ -11,6 +13,8 @@ Dirtywave application and is not affiliated with or endorsed by Dirtywave.
 ## Features
 
 - Direct M8 serial stream parsing over USB CDC
+- Waits for a missing Teensy and reconnects automatically after USB disconnects
+- Restores the previous external-display owner after M8C exits
 - External 320x240 ILI9341 output over SPI and GPIO
 - Built-in status HUD and five-page settings interface
 - CardputerZero keyboard control with persistent key mapping

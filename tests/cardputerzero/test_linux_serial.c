@@ -26,6 +26,7 @@ int main(void) {
 
   const uint8_t reply[] = {'H', 'E', 'A', 'D'};
   CHECK_TRUE(m8c_cp0_linux_serial_write(&serial, reply, sizeof(reply)));
+  CHECK_TRUE(m8c_cp0_linux_serial_drain(&serial));
   uint8_t output[16] = {0};
   CHECK_EQ_U32(sizeof(reply), read(master, output, sizeof(output)));
   CHECK_EQ_U32(0, memcmp(output, reply, sizeof(reply)));

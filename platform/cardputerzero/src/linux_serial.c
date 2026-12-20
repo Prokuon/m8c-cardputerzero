@@ -175,6 +175,17 @@ bool m8c_cp0_linux_serial_write(
   return true;
 }
 
+bool m8c_cp0_linux_serial_drain(m8c_cp0_linux_serial *serial) {
+  if (serial == NULL || serial->fd < 0) {
+    return false;
+  }
+  int result;
+  do {
+    result = tcdrain(serial->fd);
+  } while (result < 0 && errno == EINTR);
+  return result == 0;
+}
+
 bool m8c_cp0_find_m8_serial(char *path, size_t path_size) {
   if (path == NULL || path_size == 0) {
     return false;
