@@ -38,7 +38,7 @@ the launcher after the app exits.
 The external 320x240 image, orientation, color, partial updates, and repeated
 startup behavior were validated on the physical device.
 
-`cardputer-display-mirror.service` is the normal idle owner of
+`termzero-display-mirror.service` is the normal idle owner of
 `/dev/spidev0.1`. M8CZ records and stops that owner before drawing, then
 restores it after exit.
 

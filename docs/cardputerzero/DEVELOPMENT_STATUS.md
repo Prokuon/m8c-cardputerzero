@@ -52,7 +52,7 @@ handoff test, and the AArch64 build check.
 - Pin-connected Teensy on G26/G23 through EXT USB4 mode
 - M8 serial enumeration, control input, and repeated cold starts
 - M8 USB Audio interface and ES8389 playback path
-- Restoration of `cardputer-display-mirror.service` after M8CZ exits
+- Restoration of `termzero-display-mirror.service` after M8CZ exits
 
 Five consecutive 8-second cold starts completed with 5714, 5737, 5471, 5687,
 and 4757 drawing packets. All runs finished with `slip_errors=0`.

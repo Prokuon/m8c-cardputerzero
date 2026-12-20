@@ -16,12 +16,12 @@ printf '%s\n' \
     'exit 0' > "$tmp_dir/bin/systemctl"
 chmod 0755 "$tmp_dir/bin/fuser" "$tmp_dir/bin/systemctl"
 
-printf 'service\tcardputer-display-mirror.service\n' > "$tmp_dir/state"
+printf 'service\ttermzero-display-mirror.service\n' > "$tmp_dir/state"
 SYSTEMCTL_LOG="$tmp_dir/systemctl.log" \
 PATH="$tmp_dir/bin:$PATH" \
     "$APP_DIR/packaging/bin/restore-external-display" \
     "$tmp_dir/state" "$device"
-grep -Fqx -- '--user start cardputer-display-mirror.service' \
+grep -Fqx -- '--user start termzero-display-mirror.service' \
     "$tmp_dir/systemctl.log"
 
 PATH="$tmp_dir/bin:$PATH" \
