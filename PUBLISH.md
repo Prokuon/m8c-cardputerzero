@@ -18,8 +18,8 @@ Portal: <https://dev.cardputer.cc/#/upload>
 
 ## Source and Ownership
 
-- Public source repository: TODO
-- Expected GitHub uploader/owner: TODO
+- Public source repository: <https://github.com/Prokuon/m8c-cardputerzero>
+- Expected GitHub uploader/owner: `Prokuon`
 - Hide uploader email: `true`
 
 ## Listing

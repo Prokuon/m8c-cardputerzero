@@ -18,7 +18,7 @@
     ],
     "icon": "packaging/share/images/m8cz.png",
     "license": "MIT",
-    "source_repo": "TODO",
+    "source_repo": "https://github.com/Prokuon/m8c-cardputerzero",
     "author": {
       "github": "TODO",
       "display_name": "TODO"
